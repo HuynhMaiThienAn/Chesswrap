@@ -1,0 +1,1 @@
+# Chesswrap application package
