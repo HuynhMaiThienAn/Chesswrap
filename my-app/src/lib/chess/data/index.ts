@@ -1,8 +1,7 @@
 import { User, ChessGame } from '@/types';
 import * as fetchers from './fetcher';
 import * as mappers from './mapper';
-import { checkCache, writeCache } from './cache';
-import { MIN_GAMES_TO_CACHE, RATE_LIMIT_DELAY_MS } from './constants';
+import { RATE_LIMIT_DELAY_MS } from './constants';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -30,36 +29,13 @@ export async function fetchUserGames(username: string, year: string): Promise<Ch
             const parts = url.split('/');
             const month = parts[parts.length - 1];
 
-            // 1. CHECK CACHE
-            const cacheResult = await checkCache(username, year, month);
-
-            if (cacheResult.shouldUseCache && cacheResult.data) {
-                const now = new Date();
-                const currentYearStr = now.getFullYear().toString();
-                const currentMonthStr = String(now.getMonth() + 1).padStart(2, '0');
-                const isCurrentMonth = year === currentYearStr && month === currentMonthStr;
-
-                if (!isCurrentMonth) {
-                    console.log(`Cache HIT (Archive): ${month}/${year}`);
-                }
-                allGames.push(...cacheResult.data);
-                continue;
-            }
-
-            // 2. FETCH FROM API (Cache Miss or Stale)
+            // FETCH FROM API directly (No Supabase Caching)
             try {
                 console.log(`Fetching ${month}/${year} from API...`);
                 const data = await fetchers.fetchRawMonth(url);
 
                 allGames.push(...data.games);
-
-                // Only cache if the month is "heavy"
-                if (data.games.length >= MIN_GAMES_TO_CACHE) {
-                    await writeCache(username, year, month, data.games);
-                    await sleep(RATE_LIMIT_DELAY_MS);
-                } else {
-                    console.log(`Skipping cache for ${username}: ${data.games.length} games (Threshold: ${MIN_GAMES_TO_CACHE})`);
-                }
+                await sleep(RATE_LIMIT_DELAY_MS);
 
             } catch (err: unknown) {
                 const errorMessage = err instanceof Error ? err.message : 'Unknown error';
